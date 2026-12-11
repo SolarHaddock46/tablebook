@@ -74,7 +74,10 @@ public struct BrandField<Input: View>: View {
                 .padding(.vertical, 8)
                 .frame(minHeight: Brand.fieldHeight)
                 .background(Brand.surface, in: border)
-                .overlay { border.strokeBorder(error == nil ? Brand.controlBorder : Brand.error) }
+                .overlay {
+                    border.strokeBorder(error == nil ? Brand.controlBorder : Brand.error)
+                        .allowsHitTesting(false)
+                }
             if let error {
                 Text(error)
                     .font(Brand.caption)
