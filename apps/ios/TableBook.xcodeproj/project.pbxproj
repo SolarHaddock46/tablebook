@@ -1,0 +1,331 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 71;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A00000000000000000000018 /* Domain in Frameworks */ = {isa = PBXBuildFile; productRef = A0000000000000000000000D /* Domain */; };
+		A00000000000000000000019 /* Network in Frameworks */ = {isa = PBXBuildFile; productRef = A0000000000000000000000E /* Network */; };
+		A0000000000000000000001A /* DesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = A0000000000000000000000F /* DesignSystem */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A00000000000000000000027 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A00000000000000000000003;
+			remoteInfo = TableBook;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		A00000000000000000000008 /* TableBook.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = TableBook.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000016 /* Debug-Simulator.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Debug-Simulator.xcconfig"; sourceTree = "<group>"; };
+		A00000000000000000000017 /* Debug-Device.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Debug-Device.xcconfig"; sourceTree = "<group>"; };
+		A00000000000000000000023 /* TableBookUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = TableBookUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A00000000000000000000005 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = App; sourceTree = "<group>"; };
+		A00000000000000000000022 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = UITests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A0000000000000000000000A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000000000000000000018 /* Domain in Frameworks */,
+				A00000000000000000000019 /* Network in Frameworks */,
+				A0000000000000000000001A /* DesignSystem in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A00000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000005 /* App */,
+				A00000000000000000000015 /* Config */,
+				A00000000000000000000022 /* UITests */,
+				A00000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A00000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000008 /* TableBook.app */,
+				A00000000000000000000023 /* TableBookUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000015 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000016 /* Debug-Simulator.xcconfig */,
+				A00000000000000000000017 /* Debug-Device.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A00000000000000000000003 /* TableBook */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000007 /* Build configuration list for PBXNativeTarget "TableBook" */;
+			buildPhases = (
+				A00000000000000000000009 /* Sources */,
+				A0000000000000000000000A /* Frameworks */,
+				A0000000000000000000000B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A00000000000000000000005 /* App */,
+			);
+			name = TableBook;
+			packageProductDependencies = (
+				A0000000000000000000000D /* Domain */,
+				A0000000000000000000000E /* Network */,
+				A0000000000000000000000F /* DesignSystem */,
+			);
+			productName = TableBook;
+			productReference = A00000000000000000000008 /* TableBook.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A00000000000000000000021 /* TableBookUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000024 /* Build configuration list for PBXNativeTarget "TableBookUITests" */;
+			buildPhases = (
+				A00000000000000000000025 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A00000000000000000000026 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A00000000000000000000022 /* UITests */,
+			);
+			name = TableBookUITests;
+			packageProductDependencies = (
+			);
+			productName = TableBookUITests;
+			productReference = A00000000000000000000023 /* TableBookUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				TargetAttributes = {
+					A00000000000000000000021 = {
+						TestTargetID = A00000000000000000000003;
+					};
+				};
+			};
+			buildConfigurationList = A00000000000000000000006 /* Build configuration list for PBXProject "TableBook" */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = ru;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ru,
+				en,
+				Base,
+			);
+			mainGroup = A00000000000000000000002;
+			packageReferences = (
+				A0000000000000000000000C /* XCLocalSwiftPackageReference "Modules" */,
+			);
+			productRefGroup = A00000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A00000000000000000000003 /* TableBook */,
+				A00000000000000000000021 /* TableBookUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A0000000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A00000000000000000000009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A00000000000000000000025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A00000000000000000000026 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A00000000000000000000003 /* TableBook */;
+			targetProxy = A00000000000000000000027 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A00000000000000000000010 /* Debug-Simulator */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A00000000000000000000016 /* Debug-Simulator.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Config/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tablebook.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = "Debug-Simulator";
+		};
+		A00000000000000000000011 /* Debug-Device */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A00000000000000000000017 /* Debug-Device.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Config/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tablebook.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = "Debug-Device";
+		};
+		A00000000000000000000012 /* Debug-Simulator */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = "Debug-Simulator";
+		};
+		A00000000000000000000013 /* Debug-Device */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = "Debug-Device";
+		};
+		A00000000000000000000028 /* Debug-Simulator */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tablebook.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = TableBook;
+			};
+			name = "Debug-Simulator";
+		};
+		A00000000000000000000029 /* Debug-Device */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tablebook.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = TableBook;
+			};
+			name = "Debug-Device";
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A00000000000000000000006 /* Build configuration list for PBXProject "TableBook" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000012 /* Debug-Simulator */,
+				A00000000000000000000013 /* Debug-Device */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Simulator";
+		};
+		A00000000000000000000007 /* Build configuration list for PBXNativeTarget "TableBook" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000010 /* Debug-Simulator */,
+				A00000000000000000000011 /* Debug-Device */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Simulator";
+		};
+		A00000000000000000000024 /* Build configuration list for PBXNativeTarget "TableBookUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000028 /* Debug-Simulator */,
+				A00000000000000000000029 /* Debug-Device */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Simulator";
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A0000000000000000000000C /* XCLocalSwiftPackageReference "Modules" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Modules;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A0000000000000000000000D /* Domain */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A0000000000000000000000C /* XCLocalSwiftPackageReference "Modules" */;
+			productName = Domain;
+		};
+		A0000000000000000000000E /* Network */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A0000000000000000000000C /* XCLocalSwiftPackageReference "Modules" */;
+			productName = Network;
+		};
+		A0000000000000000000000F /* DesignSystem */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A0000000000000000000000C /* XCLocalSwiftPackageReference "Modules" */;
+			productName = DesignSystem;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A00000000000000000000001 /* Project object */;
+}

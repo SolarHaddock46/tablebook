@@ -1,7 +1,7 @@
 import nodemailer from "nodemailer";
 import type { Locale } from "@tablebook/shared";
 import { getBrandName } from "@tablebook/shared";
-import { getReviewReminderOpenUrl } from "@/lib/review-reminder-links";
+import { getReviewReminderOpenUrl, getMobileEmailLink } from "@/lib/review-reminder-links";
 
 type SendEmailInput = {
   to: string;
@@ -15,7 +15,7 @@ type MailTransportConfig = {
   port?: number;
   secure?: boolean;
   service?: string;
-  auth: { user: string; pass: string };
+  auth?: { user: string; pass: string };
   tls?: { rejectUnauthorized: boolean };
 };
 
@@ -43,22 +43,26 @@ function getSmtpConfig(): MailTransportConfig | null {
   const port = process.env.SMTP_PORT?.trim();
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_PASS?.trim();
-  if (!host || !port || !user || !pass) {
+  const localMailpit = process.env.SMTP_LOCAL_MAILPIT === "true" &&
+    (host === "127.0.0.1" || host === "localhost" || host === "mailpit");
+  if (!host || !port || (!localMailpit && (!user || !pass))) {
     return null;
   }
   return {
     host,
     port: Number(port),
     secure: Number(port) === Constants.SmtpTlsPort,
-    auth: { user, pass }
+    auth: user && pass ? { user, pass } : undefined
   };
 }
 
 function getMailTransportConfig(): MailTransportConfig | null {
+  if (process.env.SMTP_LOCAL_MAILPIT === "true") return getSmtpConfig();
   return getGmailConfig() ?? getSmtpConfig();
 }
 
 function getFromAddress() {
+  if (process.env.SMTP_LOCAL_MAILPIT === "true") return process.env.SMTP_FROM ?? Constants.DefaultFrom;
   const gmailUser = process.env.GMAIL_USER?.trim();
   if (gmailUser && process.env.GMAIL_APP_PASSWORD?.trim()) {
     return `${getBrandName("ru")} <${gmailUser}>`;
@@ -66,21 +70,16 @@ function getFromAddress() {
   return process.env.SMTP_FROM ?? Constants.DefaultFrom;
 }
 
-function getAppUrl() {
-  return process.env.APP_URL ?? "http://localhost:8081";
-}
-
-async function sendEmail(input: SendEmailInput) {
+async function sendEmail(input: SendEmailInput, requireDelivery = false) {
   const transport = getMailTransportConfig();
   if (!transport) {
-    process.stdout.write(
-      `[email] (console fallback — set GMAIL_USER + GMAIL_APP_PASSWORD in .env.local)\nTo: ${input.to}\nSubject: ${input.subject}\n${input.text}\n\n`
-    );
+    if (requireDelivery || process.env.IOS_AUTH_LINK_BASE_URL) throw new Error("Missing SMTP configuration");
+    process.stderr.write("[email] delivery skipped: SMTP is not configured\n");
     return;
   }
 
   try {
-    const mailer = nodemailer.createTransport(transport);
+    const mailer = nodemailer.createTransport({ ...transport, connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000 });
     const info = await mailer.sendMail({
       from: getFromAddress(),
       to: input.to,
@@ -133,7 +132,7 @@ export async function sendVerificationEmail(input: {
   token: string;
   locale: Locale;
 }) {
-  const verifyUrl = `${getAppUrl()}/verify-email/${input.token}`;
+  const verifyUrl = getMobileEmailLink("verify-email", input.token);
   const copy = verificationCopy(input.locale, verifyUrl);
   await sendEmail({
     to: input.email,
@@ -148,7 +147,7 @@ export async function sendPasswordResetEmail(input: {
   token: string;
   locale: Locale;
 }) {
-  const resetUrl = `${getAppUrl()}/reset-password?token=${input.token}`;
+  const resetUrl = getMobileEmailLink("reset-password", input.token);
   const copy = passwordResetCopy(input.locale, resetUrl);
   await sendEmail({
     to: input.email,
@@ -192,7 +191,7 @@ export async function sendReviewReminderEmail(input: {
     subject: copy.subject,
     text: copy.text,
     html: copy.html
-  });
+  }, true);
 }
 
 const Constants = {

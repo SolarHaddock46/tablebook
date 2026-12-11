@@ -4,8 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter @tablebook/api dev",
-    "mobile:dev": "pnpm --filter @tablebook/mobile dev",
-    "mobile:web": "pnpm --filter @tablebook/mobile dev:web",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",

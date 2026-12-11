@@ -9,7 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@tablebook/shared": "workspace:*"
+    "@tablebook/shared": "link:../../packages/shared"
   },
   "devDependencies": {
     "typescript": "^5.8.2"

@@ -10,13 +10,11 @@ import {
   restaurants,
   restaurantSubscriptions,
   subscriptionAnalytics,
-  subscriptionPayments,
   subscriptionPlans
 } from "@tablebook/db";
 import type { RestaurantSubscriptionRow, SubscriptionPlanRow } from "@tablebook/db";
 import {
   canAcceptBooking,
-  isPremiumSubscription,
   isSubscriptionActive,
   SubscriptionConstants,
   type SubscriptionAnalyticsSummary,
@@ -160,65 +158,6 @@ export async function resetRestaurantToTrial(restaurantId: string) {
   return createTrialSubscription(restaurantId);
 }
 
-export async function processSubscriptionPayment(restaurantId: string, planId: string) {
-  const db = getDb();
-  const plan = await getPlanById(planId);
-  if (!plan) {
-    throw new SubscriptionError("Plan not found", 404);
-  }
-  if (plan.name === "trial") {
-    throw new SubscriptionError("Cannot purchase trial plan", 400);
-  }
-
-  const loaded = await loadLatestSubscription(restaurantId);
-  const expiresAt = addDays(new Date(), SubscriptionConstants.PremiumDurationDays);
-
-  let subscriptionRow: RestaurantSubscriptionRow;
-  if (loaded) {
-    const [updated] = await db
-      .update(restaurantSubscriptions)
-      .set({
-        planId: plan.id,
-        status: "active",
-        startedAt: new Date(),
-        expiresAt
-      })
-      .where(eq(restaurantSubscriptions.id, loaded.subscription.id))
-      .returning();
-    subscriptionRow = updated;
-  } else {
-    const [created] = await db
-      .insert(restaurantSubscriptions)
-      .values({
-        restaurantId,
-        planId: plan.id,
-        status: "active",
-        expiresAt
-      })
-      .returning();
-    subscriptionRow = created;
-  }
-
-  await db.insert(subscriptionPayments).values({
-    subscriptionId: subscriptionRow.id,
-    amountCents: plan.priceCents,
-    status: "success"
-  });
-
-  return mapRestaurantSubscription(
-    subscriptionRow,
-    plan.name as SubscriptionPlanType,
-    plan.maxBookingsMonthly
-  );
-}
-
-function subscriptionsRevenueRecord(amountCents: number) {
-  const month = new Date().toISOString().slice(0, 7);
-  return sql`INSERT INTO subscriptions_revenue (month, total_revenue_cents)
-    VALUES (${month}, ${amountCents})
-    ON CONFLICT DO NOTHING`;
-}
-
 export async function cancelSubscription(restaurantId: string) {
   const loaded = await loadLatestSubscription(restaurantId);
   if (!loaded) {
@@ -248,11 +187,9 @@ export async function requireActiveSubscription(restaurantId: string) {
 }
 
 export async function requirePremium(restaurantId: string) {
-  const status = await requireActiveSubscription(restaurantId);
-  if (!isPremiumSubscription(status)) {
+  if (!(await loadPremiumRestaurantIds(restaurantId)).has(restaurantId)) {
     throw new SubscriptionError("Premium subscription required", 403, "PREMIUM_REQUIRED");
   }
-  return status;
 }
 
 export async function checkBookingLimit(restaurantId: string) {
@@ -285,25 +222,18 @@ export async function incrementBookingCount(restaurantId: string) {
     .where(eq(restaurantSubscriptions.id, loaded.subscription.id));
 }
 
-export async function isGuestBlacklisted(restaurantId: string, guestPhone: string): Promise<boolean> {
-  const normalized = normalizePhone(guestPhone);
-  if (!normalized) {
-    return false;
-  }
+export function normalizePhone(phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 5 || digits.length > 15) return null;
+  return /^8\d{10}$/.test(digits) ? "7" + digits.slice(1) : digits;
+}
 
-  const db = getDb();
-  const [row] = await db
-    .select({ id: restaurantBlacklist.id })
-    .from(restaurantBlacklist)
-    .where(
-      and(
-        eq(restaurantBlacklist.restaurantId, restaurantId),
-        eq(restaurantBlacklist.guestPhone, normalized)
-      )
-    )
-    .limit(1);
-
-  return Boolean(row);
+export function matchesBlacklistPhone(guestPhone: string) {
+  const phone = normalizePhone(guestPhone);
+  if (!phone) return sql`false`;
+  return /^7\d{10}$/.test(phone)
+    ? inArray(restaurantBlacklist.guestPhone, [phone, "8" + phone.slice(1)])
+    : eq(restaurantBlacklist.guestPhone, phone);
 }
 
 export async function listBlacklist(restaurantId: string) {
@@ -325,52 +255,48 @@ export async function addBlacklistEntry(
     throw new SubscriptionError("Invalid phone number", 400);
   }
 
-  const db = getDb();
-  const [row] = await db
-    .insert(restaurantBlacklist)
-    .values({
+  return getDb().transaction(async (tx) => {
+    await tx.select({ id: restaurants.id }).from(restaurants)
+      .where(eq(restaurants.id, restaurantId)).for("update");
+    const [existing] = await tx.select().from(restaurantBlacklist).where(and(
+      eq(restaurantBlacklist.restaurantId, restaurantId), matchesBlacklistPhone(normalized)
+    )).limit(1);
+    if (existing) return mapBlacklistEntry(existing);
+    const [row] = await tx.insert(restaurantBlacklist).values({
       restaurantId,
       guestPhone: normalized,
       guestName: input.guest_name ?? null,
       reason: input.reason ?? null
-    })
-    .returning();
-
-  return mapBlacklistEntry(row);
+    }).returning();
+    return mapBlacklistEntry(row);
+  });
 }
 
-export async function loadPremiumRestaurantIds(): Promise<Set<string>> {
-  const db = getDb();
-  const now = new Date();
-  const rows = await db
-    .select({
-      restaurantId: restaurantSubscriptions.restaurantId,
-      status: restaurantSubscriptions.status,
-      expiresAt: restaurantSubscriptions.expiresAt,
-      planName: subscriptionPlans.name
-    })
-    .from(restaurantSubscriptions)
-    .innerJoin(subscriptionPlans, eq(restaurantSubscriptions.planId, subscriptionPlans.id))
-    .where(
-      and(
-        eq(subscriptionPlans.name, "premium"),
-        inArray(restaurantSubscriptions.status, ["active"])
-      )
-    );
-
-  const premiumIds = new Set<string>();
-  for (const row of rows) {
-    if (row.expiresAt && row.expiresAt <= now) {
-      continue;
-    }
-    premiumIds.add(row.restaurantId);
-  }
-  return premiumIds;
+export function premiumDemoEnabled() {
+  return process.env.TABLEBOOK_PREMIUM_DEMO === "true";
 }
 
-export async function isRestaurantPremium(restaurantId: string): Promise<boolean> {
-  const status = await getSubscriptionStatus(restaurantId);
-  return isPremiumSubscription(status);
+type SubscriptionReader = Pick<ReturnType<typeof getDb>, "execute">;
+
+export async function loadPremiumRestaurantIds(restaurantId?: string, db: SubscriptionReader = getDb()): Promise<Set<string>> {
+  const rows = await db.execute<{ id: string }>(sql`
+    SELECT r.id FROM restaurants r
+    LEFT JOIN LATERAL (
+      SELECT p.name, s.status, s.expires_at
+      FROM restaurant_subscriptions s JOIN subscription_plans p ON p.id = s.plan_id
+      WHERE s.restaurant_id = r.id
+      ORDER BY s.created_at DESC, s.id DESC LIMIT 1
+    ) latest ON true
+    WHERE (${premiumDemoEnabled()} AND r.premium_demo
+      OR latest.name = 'premium' AND latest.status = 'active'
+        AND (latest.expires_at IS NULL OR latest.expires_at > now()))
+    ${restaurantId ? sql`AND r.id = ${restaurantId}::uuid` : sql``}
+  `);
+  return new Set(rows.map(({ id }) => id));
+}
+
+export async function isRestaurantPremium(restaurantId: string, db?: SubscriptionReader): Promise<boolean> {
+  return (await loadPremiumRestaurantIds(restaurantId, db)).has(restaurantId);
 }
 
 export async function getAnalytics(
@@ -549,12 +475,4 @@ function addDays(date: Date, days: number): Date {
   const result = new Date(date);
   result.setDate(result.getDate() + days);
   return result;
-}
-
-function normalizePhone(phone: string): string | null {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length < 5) {
-    return null;
-  }
-  return digits;
 }

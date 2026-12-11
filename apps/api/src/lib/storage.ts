@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -103,41 +103,66 @@ export async function deleteStorageObject(storageKey: string | null | undefined)
     return;
   }
 
-  if (isS3Configured()) {
-    const client = getS3Client();
-    await client.send(
-      new DeleteObjectCommand({
-        Bucket: readEnv("S3_BUCKET")!,
-        Key: storageKey
-      })
-    );
-    return;
-  }
-
   if (storageKey.startsWith("local/")) {
-    const filePath = path.join(process.cwd(), "public", "uploads", storageKey.slice("local/".length));
-    const { unlink } = await import("node:fs/promises");
-    await unlink(filePath).catch(() => undefined);
+    const relativePath = storageKey.slice("local/".length);
+    if (validLocalPath(relativePath)) {
+      await unlink(localPath(relativePath)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    }
+  } else if (isS3Configured()) {
+    await getS3Client().send(new DeleteObjectCommand({ Bucket: readEnv("S3_BUCKET")!, Key: storageKey }));
   }
+}
+
+function validLocalPath(relativePath: string) {
+  return /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|gif|webp)$/i.test(relativePath);
+}
+
+function localPath(relativePath: string) {
+  return path.join(readEnv("PHOTO_STORAGE_DIR") ?? path.join(process.cwd(), "public", "uploads"), relativePath);
+}
+
+export async function readLocalPhoto(relativePath: string) {
+  if (!validLocalPath(relativePath)) return null;
+  try {
+    return await readFile(localPath(relativePath));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+export const maxPhotoBytes = 8 * 1024 * 1024;
+
+export function photoContentType(buffer: Buffer): string | null {
+  if (buffer.length > maxPhotoBytes) return null;
+  if (buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) &&
+      buffer.subarray(-2).equals(Buffer.from([0xff, 0xd9]))) return "image/jpeg";
+  if (buffer.length >= 33 && buffer.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) &&
+      buffer.toString("ascii", 12, 16) === "IHDR") return "image/png";
+  if (buffer.length >= 14 && ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6))) return "image/gif";
+  if (buffer.length >= 20 && buffer.toString("ascii", 0, 4) === "RIFF" &&
+      buffer.toString("ascii", 8, 12) === "WEBP" && buffer.readUInt32LE(4) + 8 === buffer.length) return "image/webp";
+  return null;
 }
 
 export async function saveLocalUpload(
   restaurantId: string,
   contentType: string,
   buffer: Buffer,
-  fileName?: string,
   request?: Request
 ): Promise<LocalUpload> {
-  const extension = sanitizeExtension(contentType, fileName);
+  const extension = sanitizeExtension(contentType);
   const relativePath = `${restaurantId}/${randomUUID()}.${extension}`;
   const storageKey = `local/${relativePath}`;
-  const absoluteDir = path.join(process.cwd(), "public", "uploads", restaurantId);
+  const absoluteDir = path.dirname(localPath(relativePath));
   await mkdir(absoluteDir, { recursive: true });
   await writeFile(path.join(absoluteDir, path.basename(relativePath)), buffer);
 
   const apiPublicUrl = resolveApiPublicUrl(request);
   return {
-    public_url: `${apiPublicUrl}/uploads/${relativePath}`,
+    public_url: `${apiPublicUrl}/media/local/${relativePath}`,
     storage_key: storageKey
   };
 }
@@ -161,4 +186,37 @@ export function resolveApiPublicUrl(request?: Request): string {
 
 enum Constants {
   PresignExpiresSeconds = 900
+}
+
+export async function savePhotoUpload(restaurantId: string, type: string, buffer: Buffer, request: Request) {
+  if (!isS3Configured()) return saveLocalUpload(restaurantId, type, buffer, request);
+  const key = buildPhotoKey(restaurantId, type);
+  await getS3Client().send(new PutObjectCommand({
+    Bucket: readEnv("S3_BUCKET")!, Key: key, ContentType: type, Body: buffer
+  }));
+  return { public_url: buildPublicUrl(key), storage_key: key };
+}
+
+export async function readPhotoUpload(request: Request) {
+  const stream = request.body?.getReader();
+  if (!stream) return { status: 415 } as const;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await stream.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxPhotoBytes) {
+        await stream.cancel();
+        return { status: 413 } as const;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    stream.releaseLock();
+  }
+  const bytes = Buffer.concat(chunks, size);
+  const type = photoContentType(bytes);
+  return type ? { status: 200, bytes, type } as const : { status: 415 } as const;
 }

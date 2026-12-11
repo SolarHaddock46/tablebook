@@ -26,7 +26,7 @@ export function isVisitEnded(booking: Booking, now = new Date()): boolean {
 
 export function canSendReviewReminder(
   booking: Booking,
-  options: { hasReview: boolean; now?: Date; skipSentCheck?: boolean }
+  options: { hasReview: boolean; now?: Date; startsAt?: Date; skipSentCheck?: boolean }
 ): ReviewReminderEligibility {
   if (!booking.user_id) {
     return { eligible: false, reason: "no_user" };
@@ -36,7 +36,7 @@ export function canSendReviewReminder(
     return { eligible: false, reason: "invalid_status" };
   }
 
-  if (!isVisitEnded(booking, options.now)) {
+  if ((options.startsAt ?? getBookingVisitDate(booking)) >= (options.now ?? new Date())) {
     return { eligible: false, reason: "not_ended" };
   }
 

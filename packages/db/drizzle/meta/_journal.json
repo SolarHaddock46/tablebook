@@ -64,6 +64,48 @@
       "when": 1740000000008,
       "tag": "0008_drop_subscription_demo_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1740000000009,
+      "tag": "0009_mobile_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1740000000010,
+      "tag": "0010_booking_slots",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1740000000011,
+      "tag": "0011_premium_demo",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1740000000012,
+      "tag": "0012_review_reminder_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1740000000013,
+      "tag": "0013_booking_minute_precision",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1740000000014,
+      "tag": "0014_reported_visit_revenue",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 function getAllowedOrigins(): string[] {
-  const raw = process.env.ALLOWED_ORIGINS ?? "http://localhost:8081,http://192.168.15.88:8081";
+  const raw = process.env.ALLOWED_ORIGINS ?? "";
   return raw.split(",").map((item) => item.trim()).filter(Boolean);
 }
 

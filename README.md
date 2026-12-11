@@ -1,80 +1,75 @@
-# TableBook v2
+# ЗаСтолом
 
-Cross-platform restaurant booking (**ЗаСтолом** — ru UI): Expo (iOS/Android/Web PWA) + Next.js API + self-hosted Postgres.
+Нативное приложение бронирования ресторанов для iPhone. Интерфейс написан на SwiftUI, сервер использует Next.js, PostgreSQL и Drizzle.
 
-## Stack
+- [Приложение iOS](apps/ios/README.md)
+- [Локальный сервер, почта и данные](deploy/mac/README.md)
+- [Контракт мобильного API](apps/ios/Modules/Sources/Network/openapi.json)
 
-- **apps/mobile** — Expo Router (React Native + Web/PWA)
-- **apps/api** — Next.js API-only (`/api/v1/*`)
-- **packages/shared** — types, i18n, business logic
-- **packages/db** — Drizzle ORM + migrations + seed
-- **packages/api-client** — typed HTTP client
+## Демозапуск на Mac
 
-## Prerequisites (macOS)
+Нужны запущенный Docker Desktop с Docker Compose и Xcode 26.2 с установленным iOS Simulator. Для первого запуска нужен интернет, чтобы загрузить Docker-образы и зависимости Swift Package Manager.
 
-```bash
-brew install node pnpm postgresql@16
-brew services start postgresql@16
-createuser tablebook -s || true
-createdb tablebook || true
-```
-
-## Setup
+Из корня репозитория выполните:
 
 ```bash
-cp .env.example apps/api/.env.local
-cp .env.example apps/mobile/.env.local   # use EXPO_PUBLIC_API_URL line
-pnpm install
-pnpm db:migrate
-pnpm db:seed   # 10 fixed test restaurants (removes old generated data)
+./deploy/mac/tablebook demo up
+open apps/ios/TableBook.xcodeproj
 ```
 
-## Development (single MacBook)
+В Xcode выберите схему `TableBook-Simulator` и симулятор iPhone. Нажмите Run (⌘R). Приложение подключится к API на `http://localhost:3000`. Интерфейс Mailpit доступен на [localhost:8025](http://localhost:8025).
+
+Команда поднимает отдельный проект Compose `tablebook-demo`, применяет миграции, заполняет базу при первом запуске и разрешает включать демонстрационный Premium в приложении. Бронирования рассчитываются от даты заполнения в часовом поясе Москвы. Скрипт печатает дату занятого вечера при первом запуске. Повторный запуск сохраняет изменения в базе. Команда `./deploy/mac/tablebook demo down` останавливает стек с сохранением данных.
+
+Если порты 3000 и 8025 заняты обычным стеком, остановите его через `./deploy/mac/tablebook down` либо поменяйте `TABLEBOOK_API_PORT` и `TABLEBOOK_MAIL_PORT` в `deploy/mac/.env.demo`. При смене порта API задайте тот же `API_PORT` в `apps/ios/Config/Debug-Simulator.xcconfig`. Для установки на физический iPhone используйте `./deploy/mac/tablebook demo ios-config` и [инструкцию Xcode](apps/ios/README.md).
+
+Чтобы повторить сценарии с новыми датами после предыдущего прогона, остановите демостек и запустите `TABLEBOOK_DEMO_SUFFIX=retry ./deploy/mac/tablebook demo up`. Суффикс создаёт отдельные тома. Передавайте тот же суффикс для последующих команд этого экземпляра.
+
+### Демоаккаунты
+
+У всех трёх аккаунтов подтверждён email. Пароль общий — `Test1234!`.
+
+| Роль | Email |
+| --- | --- |
+| Гость, Анна Волкова | `demo.user@tablebook.local` |
+| Второй гость, Иван Орлов | `mock.user2@tablebook.local` |
+| Владелец «ЗаСтолом Бистро» | `demo.owner@tablebook.local` |
+
+### Сценарии для сдачи
+
+| Сценарий | Как воспроизвести |
+| --- | --- |
+| Каталог и галерея | Войдите гостем и выполните поиск на будущую дату. В каталоге 10 ресторанов с разными кухнями, районами и ценами. У бистро есть обложка, три фото и опубликованный отзыв. |
+| Занятый слот и альтернативы | Откройте бистро через поиск на свободное время. Нажмите «Выбрать столик», затем укажите дату из вывода первого запуска и 19:00. На эту дату все столики заняты в 18:00, 19:00, 20:00 и 21:00. Проверьте альтернативы и доступность на соседнюю минуту. |
+| Бронирование и конкурирующие заявки | У владельца бистро есть две заявки на один столик в 19:30 на ту же дату. Подтвердите одну, чтобы вторая получила отказ. Гость может отменить будущую подтверждённую бронь до наступления четырёхчасового ограничения. |
+| Редактор ресторана | В кабинете владельца откройте бистро. Измените карточку и столики, загрузите фото, поменяйте обложку и порядок фотографий. |
+| Premium, аналитика и чёрный список | Включите демодоступ на вкладке Premium. В аналитике есть прошедшие визиты с выручкой, отмена и ручная бронь без внесённой выручки. В чёрном списке есть номер `+7 999 000-01-99`. Доступ можно отключить на той же вкладке. |
+| Отзывы и почтовые ссылки | У Анны есть завершённый визит в бистро, по которому можно оставить отзыв. После включения Premium дождитесь напоминания в Mailpit. Обработчик проверяет очередь примерно раз в минуту. Откройте письмо на аккаунт Анны, перейдите по ссылке и войдите под её учётной записью. Для проверки подтверждения email и сброса пароля используйте регистрацию с новым адресом и экран восстановления. |
+
+Почтовые ссылки демо по умолчанию используют LAN-имя Mac. Для проверки только на одном Mac можно задать `TABLEBOOK_LAN_HOST=localhost` в `deploy/mac/.env.demo` и перезапустить демостек.
+
+### Артефакты данных
+
+- [Снимок PostgreSQL 16](fixtures/demo/tablebook.pgdump) содержит 10 ресторанов, 13 записей о фотографиях, 3 аккаунта и 20 броней. Восстановление в пустую базу описано в [инструкции к дампу](fixtures/demo/README.md).
+- [Сгенерированные JPEG](apps/api/public/demo/restaurants/) хранятся в проекте и обслуживаются самим API. В дампе хранятся пути к этим файлам.
+- [Сидер](packages/db/src/seed.ts) создаёт те же сценарии с актуальными датами. Для обычной проверки запускайте демостек, поскольку даты в снимке зафиксированы.
+
+## Автотесты миграции
+
+На Mac с запущенной локальной PostgreSQL, доступными `createdb` и `dropdb`, Node.js 20+, pnpm 9 и Xcode выполните:
 
 ```bash
-# Terminal 1
-pnpm dev                    # API → http://localhost:3000
-
-# Terminal 2
-pnpm mobile:dev             # Expo → i / w / a
+pnpm install --frozen-lockfile
+./scripts/test-migration.sh
 ```
 
-- iOS Simulator: `localhost:3000`
-- Physical iPhone: set `EXPO_PUBLIC_API_URL=http://192.168.15.88:3000`
+Сценарий создаёт временную базу на localhost, применяет миграции, запускает Vitest, проверяет типы TypeScript и выполняет Swift Testing на macOS. XCUITest запускаются отдельно через Test (⌘U) в схеме `TableBook-Simulator`.
 
-## API endpoints (v1)
+Приложение использует `/api/v2`. Переходный `/api/v1` остаётся доступен, кроме тестового endpoint оплаты. Исходники Expo и старый клиент API находятся в [архивном workspace](legacy/README.md).
 
-- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`
-- `GET/PATCH /api/v1/me`, `GET /api/v1/me/bookings`
-- `GET /api/v1/restaurants`, `GET /api/v1/restaurants/:id`
-- `GET /api/v1/restaurants/:id/availability`
-- `POST /api/v1/bookings` (auth required)
-- `GET/POST /api/v1/restaurants/:id/reviews`
-- B2B: `POST /api/v1/restaurants/onboard`, owner tables/bookings
-- `POST /api/v1/bookings/:id/request-review` — owner sends review reminder email
-- `POST /api/v1/cron/review-reminders` — batch send reminders (header `Authorization: Bearer $CRON_SECRET`)
+## Развёртывание API
 
-Schedule review reminders (e.g. hourly):
-
-```bash
-curl -X POST http://localhost:3000/api/v1/cron/review-reminders \
-  -H "Authorization: Bearer $CRON_SECRET"
-```
-
-## Optional Docker (Postgres only)
-
-```bash
-POSTGRES_PASSWORD=password docker compose up -d
-```
-
-## Production (VPS)
-
-See [`deploy/nginx.conf`](deploy/nginx.conf) and [`deploy/tablebook-api.service`](deploy/tablebook-api.service).
-
-1. Install Postgres 16 + Node 20 + pnpm
-2. Clone repo to `/opt/tablebook`, copy `.env.production` to `apps/api/`
-3. `pnpm install && pnpm db:migrate && pnpm db:seed && pnpm build`
-4. Enable systemd unit for API
-5. Build mobile web: `pnpm --filter @tablebook/mobile build`
-6. Point Nginx to API (:3000) and static files (`apps/mobile/dist`)
-7. Schedule `pg_dump tablebook` backups via cron
+1. Установите Node.js, pnpm 9 и PostgreSQL. Укажите строку подключения, секреты, SMTP, внешний HTTPS-адрес `API_PUBLIC_URL` и постоянный каталог `PHOTO_STORAGE_DIR`. Для новой установки можно задать адрес ссылок отдельно через `IOS_AUTH_LINK_BASE_URL`.
+2. Выполните `pnpm install --frozen-lockfile`, `pnpm db:migrate` и `pnpm --filter @tablebook/api build`.
+3. Настройте [службу API](deploy/tablebook-api.service) и [прокси Nginx](deploy/nginx.conf) для своего домена. Для существующих локальных URL `/uploads/` укажите в прокси каталог старого тома либо подключите этот том к `public/uploads` standalone-сервера.
+4. Запланируйте резервное копирование БД и каталога фото. Для обработки напоминаний запускайте `POST /api/v1/cron/review-reminders` с заголовком `Authorization: Bearer <CRON_SECRET>`. В Mac Compose это делает `reminder-worker`.

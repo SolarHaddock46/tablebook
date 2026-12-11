@@ -1,45 +1,21 @@
 import bcrypt from "bcryptjs";
-import { desc, eq, inArray } from "drizzle-orm";
-import { getDb, closeDb } from "./client";
+import { eq, sql } from "drizzle-orm";
+import { closeDb, getDb } from "./client";
 import { recalculateRestaurantRating } from "./reviews";
-import { bookings, restaurants, restaurantSubscriptions, reviews, subscriptionPlans, users } from "./schema/index";
+import {
+  bookings, restaurantBlacklist, restaurantPhotos, restaurants, restaurantSubscriptions, reviews, subscriptionPlans, users
+} from "./schema/index";
 
-type SeedUser = {
-  email: string;
-  displayName: string;
-};
-
-type TestRestaurant = {
+type TestRestaurant = Omit<typeof restaurants.$inferInsert, "tables"> & {
   id: string;
-  nameEn: string;
-  nameRu: string;
-  cuisineEn: string;
-  cuisineRu: string;
-  districtEn: string;
-  districtRu: string;
-  priceLevel: number;
-  rating: string;
-  distanceKm: string;
-  lat: string;
-  lng: string;
+  photos: string[];
   tables: Array<{ id: string; zone_en: string; zone_ru: string; capacity: number }>;
-  isOwnerDemo?: boolean;
 };
-
-const Constants = {
-  TestRestaurantCount: 10,
-  SeedPassword: "Test1234!",
-  FullEveningProbability: 0.5,
-  FullEveningDayMinOffset: 1,
-  FullEveningDayMaxOffset: 6,
-  DemoBistroRestaurantId: "11111111-1111-1111-1111-111111111101"
-} as const;
-
-const BookingTimeOptions = ["18:00", "19:00", "20:00", "21:00"] as const;
 
 const TestRestaurants: TestRestaurant[] = [
   {
     id: "11111111-1111-1111-1111-111111111101",
+    photos: ["demo-bistro", "business-plate", "center-lunch"],
     nameEn: "TableBook Demo Bistro",
     nameRu: "ЗаСтолом Бистро",
     cuisineEn: "European",
@@ -51,7 +27,6 @@ const TestRestaurants: TestRestaurant[] = [
     distanceKm: "0.8",
     lat: "55.755800",
     lng: "37.617600",
-    isOwnerDemo: true,
     tables: [
       { id: "demo-t1", zone_en: "Main Hall", zone_ru: "Основной зал", capacity: 2 },
       { id: "demo-t2", zone_en: "Window", zone_ru: "У окна", capacity: 4 },
@@ -60,6 +35,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111102",
+    photos: ["arbat-garden"],
     nameEn: "Arbat Garden",
     nameRu: "Сад на Арбате",
     cuisineEn: "Italian",
@@ -78,6 +54,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111103",
+    photos: ["taganka-house"],
     nameEn: "Taganka House",
     nameRu: "Дом на Таганке",
     cuisineEn: "Georgian",
@@ -96,6 +73,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111104",
+    photos: ["tverskaya-sushi"],
     nameEn: "Tverskaya Sushi",
     nameRu: "Суши на Тверской",
     cuisineEn: "Japanese",
@@ -114,6 +92,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111105",
+    photos: ["center-lunch"],
     nameEn: "Center Lunch",
     nameRu: "Обед в центре",
     cuisineEn: "European",
@@ -132,6 +111,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111106",
+    photos: ["pasta-arbat"],
     nameEn: "Pasta Arbat",
     nameRu: "Паста на Арбате",
     cuisineEn: "Italian",
@@ -150,6 +130,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111107",
+    photos: ["khinkali-point"],
     nameEn: "Khinkali Point",
     nameRu: "Хинкали поинт",
     cuisineEn: "Georgian",
@@ -168,6 +149,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111108",
+    photos: ["ramen-tverskaya"],
     nameEn: "Ramen Tverskaya",
     nameRu: "Рамен Тверская",
     cuisineEn: "Japanese",
@@ -186,6 +168,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111109",
+    photos: ["business-plate"],
     nameEn: "Business Plate",
     nameRu: "Бизнес обед",
     cuisineEn: "European",
@@ -204,6 +187,7 @@ const TestRestaurants: TestRestaurant[] = [
   },
   {
     id: "11111111-1111-1111-1111-111111111110",
+    photos: ["arbat-garden", "pasta-arbat"],
     nameEn: "Trattoria Night",
     nameRu: "Траттория Ночь",
     cuisineEn: "Italian",
@@ -223,385 +207,80 @@ const TestRestaurants: TestRestaurant[] = [
   }
 ];
 
-async function run() {
+const demoBistro = TestRestaurants[0]!;
+const password = "Test1234!";
+
+async function seed() {
   const db = getDb();
-  const seededPasswordHash = await bcrypt.hash(Constants.SeedPassword, 10);
-  const ownerEmail = "demo.owner@tablebook.local";
+  const result = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(724761935)`);
+    const [existing] = await tx.select({ id: restaurants.id }).from(restaurants)
+      .where(eq(restaurants.id, demoBistro.id));
+    if (existing) return null;
 
-  await db.delete(restaurants);
-  process.stdout.write("Removed all previous restaurants (bookings/reviews cascaded)\n");
+    const passwordHash = await bcrypt.hash(password, 10);
+    const [owner, guest, secondGuest] = await tx.insert(users).values([
+      { email: "demo.owner@tablebook.local", displayName: "Владелец бистро", role: "restaurant_owner", passwordHash, emailVerified: true },
+      { email: "demo.user@tablebook.local", displayName: "Анна Волкова", fullName: "Анна Волкова", phone: "+79990000101", passwordHash, emailVerified: true },
+      { email: "mock.user2@tablebook.local", displayName: "Иван Орлов", fullName: "Иван Орлов", phone: "+79990000102", passwordHash, emailVerified: true }
+    ]).returning({ id: users.id });
 
-  const [ownerRow] = await db
-    .insert(users)
-    .values({
-      email: ownerEmail,
-      displayName: "Demo Owner",
-      locale: "ru",
-      role: "restaurant_owner",
-      passwordHash: seededPasswordHash
-    })
-    .onConflictDoUpdate({
-      target: users.email,
-      set: {
-        displayName: "Demo Owner",
-        locale: "ru",
-        role: "restaurant_owner",
-        passwordHash: seededPasswordHash
-      }
-    })
-    .returning({ id: users.id });
+    await tx.insert(restaurants).values(TestRestaurants.map(({ photos, ...restaurant }) => ({
+      ...restaurant,
+      ownerId: restaurant.id === demoBistro.id ? owner.id : null,
+      hasAvailability: true
+    })));
+    await tx.insert(restaurantPhotos).values(TestRestaurants.flatMap(({ id, photos }) => photos.map((photo, index) => ({
+      restaurantId: id, url: `/demo/restaurants/${photo}.jpg`, sortOrder: index, isAvatar: index === 0
+    }))));
 
-  const seedUsers: SeedUser[] = Array.from({ length: Constants.TestRestaurantCount }).map((_, index) => ({
-    email: index === 0 ? "demo.user@tablebook.local" : `mock.user${index + 1}@tablebook.local`,
-    displayName: index === 0 ? "Demo User" : `Mock User ${index + 1}`
-  }));
+    const [trialPlan] = await tx.select({ id: subscriptionPlans.id }).from(subscriptionPlans)
+      .where(eq(subscriptionPlans.name, "trial"));
+    if (!trialPlan) throw new Error("Missing trial plan. Run pnpm db:migrate first.");
+    const now = new Date();
+    const moscowDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(now);
+    const dateAt = (offset: number) => new Date(Date.parse(moscowDate) + offset * 86400_000).toISOString().slice(0, 10);
+    const demoDate = dateAt(2);
+    await tx.insert(restaurantSubscriptions).values(TestRestaurants.map(({ id }) => ({
+      restaurantId: id, planId: trialPlan.id, status: "trial" as const, expiresAt: new Date(dateAt(30))
+    })));
 
-  await db
-    .insert(users)
-    .values(
-      seedUsers.map((item) => ({
-        email: item.email,
-        displayName: item.displayName,
-        locale: "ru",
-        role: "user" as const,
-        passwordHash: seededPasswordHash
-      }))
-    )
-    .onConflictDoUpdate({
-      target: users.email,
-      set: {
-        locale: "ru",
-        role: "user",
-        passwordHash: seededPasswordHash
-      }
+    const bistroBooking = {
+      restaurantId: demoBistro.id, tableId: "demo-t1", userId: guest.id, guests: 2, source: "direct"
+    };
+    await tx.insert(bookings).values([
+      ...demoBistro.tables.flatMap(({ id, capacity }) => ["18:00", "19:00", "20:00", "21:00"].map((time) => ({
+        ...bistroBooking, tableId: id, userId: secondGuest.id, guests: capacity, date: demoDate, time, status: "confirmed" as const
+      }))),
+      { ...bistroBooking, date: demoDate, time: "19:30", status: "pending" },
+      { ...bistroBooking, userId: secondGuest.id, date: demoDate, time: "19:30", status: "pending" },
+      { ...bistroBooking, date: dateAt(3), time: "19:45", status: "confirmed" },
+      { ...bistroBooking, date: dateAt(4), time: "20:00", status: "rejected", rejectionReason: "Зал закрыт на мероприятие" },
+      { ...bistroBooking, date: dateAt(-1), time: "18:30", status: "completed", revenueReported: true, revenueCents: 320000 },
+      { ...bistroBooking, tableId: "demo-t2", userId: secondGuest.id, date: dateAt(-4), time: "20:00",
+        status: "completed", revenueReported: true, revenueCents: 510000, reviewReminderSent: true },
+      { ...bistroBooking, userId: null, date: dateAt(-4), time: "20:00", status: "completed",
+        isManual: true, guestName: "Телефонная бронь", guestPhone: "79990000103", manualNote: "Столик в основном зале" },
+      { ...bistroBooking, date: dateAt(-3), time: "18:00", status: "cancelled", cancelledAt: now }
+    ]);
+    await tx.insert(reviews).values({
+      restaurantId: demoBistro.id, userId: secondGuest.id, rating: 5, body: "Уютный зал и отличный сервис."
     });
-
-  const userRows = await db
-    .select({ id: users.id, email: users.email })
-    .from(users)
-    .where(inArray(users.email, [...seedUsers.map((item) => item.email), ownerEmail]));
-
-  await db.insert(restaurants).values(
-    TestRestaurants.map((item) => ({
-      id: item.id,
-      nameEn: item.nameEn,
-      nameRu: item.nameRu,
-      cuisineEn: item.cuisineEn,
-      cuisineRu: item.cuisineRu,
-      districtEn: item.districtEn,
-      districtRu: item.districtRu,
-      priceLevel: item.priceLevel,
-      rating: item.rating,
-      reviewCount: 0,
-      distanceKm: item.distanceKm,
-      hasAvailability: true,
-      tables: item.tables,
-      lat: item.lat,
-      lng: item.lng,
-      ownerId: item.isOwnerDemo ? ownerRow.id : null,
-      status: "active" as const
-    }))
-  );
-
-  const restaurantRows = await db
-    .select({
-      id: restaurants.id,
-      tables: restaurants.tables
-    })
-    .from(restaurants);
-
-  await seedSubscriptions(db, restaurantRows.map((row) => row.id));
-
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const usedConfirmedSlots = new Set<string>();
-  const createdBookings: Array<{ userId: string; restaurantId: string; date: string; status: string }> = [];
-  const bookerUsers = userRows.filter((item) => item.email !== ownerEmail);
-
-  const fullEveningSummary = await seedFullEvenings(db, {
-    restaurants: restaurantRows,
-    bookerUsers,
-    usedConfirmedSlots,
-    createdBookings,
-    restaurantNames: new Map(TestRestaurants.map((item) => [item.id, item.nameRu]))
+    await recalculateRestaurantRating(demoBistro.id, tx);
+    await tx.insert(restaurantBlacklist).values({
+      restaurantId: demoBistro.id, guestName: "Демо-запись", guestPhone: "79990000199", reason: "Неявка"
+    });
+    return demoDate;
   });
 
-  for (const user of bookerUsers) {
-    const bookingCount = randomInt(1, 3);
-    for (let index = 0; index < bookingCount; index += 1) {
-      const restaurant = pickRandom(restaurantRows);
-      if (!restaurant) continue;
-
-      const tables = normalizeTables(restaurant.tables);
-      const table = pickRandom(tables);
-      if (!table) continue;
-
-      const date = randomDateWithinDays(-7, 14);
-      let status: "pending" | "confirmed" | "cancelled" | "completed" =
-        date < todayIso
-          ? "completed"
-          : pickRandom(["pending", "confirmed", "cancelled"]) ?? "pending";
-      const bookingTime = pickRandom([...BookingTimeOptions]) ?? "19:00";
-      const slotKey = `${restaurant.id}:${table.id}:${date}:${bookingTime}`;
-      if (status === "confirmed" && usedConfirmedSlots.has(slotKey)) {
-        status = "cancelled";
-      }
-      if (status === "confirmed") {
-        usedConfirmedSlots.add(slotKey);
-      }
-
-      try {
-        await db.insert(bookings).values({
-          restaurantId: restaurant.id,
-          userId: user.id,
-          tableId: table.id,
-          date,
-          time: bookingTime,
-          guests: Math.max(1, Math.min(table.capacity, randomInt(1, table.capacity))),
-          source: pickRandom(["direct", "ai-alternative", "quick-book"]) ?? "direct",
-          status,
-          revenueCents: randomInt(2500, 9500)
-        });
-        createdBookings.push({ userId: user.id, restaurantId: restaurant.id, date, status });
-      } catch {
-        // Skip slot collisions.
-      }
-    }
-  }
-
-  const reviewCandidates = shuffle(
-    createdBookings.filter((item) => item.date < todayIso && (item.status === "completed" || item.status === "confirmed"))
-  );
-  const touchedRestaurants = new Set<string>();
-
-  for (const booking of reviewCandidates.slice(0, 20)) {
-    const rating = randomInt(3, 5);
-    await db
-      .insert(reviews)
-      .values({
-        restaurantId: booking.restaurantId,
-        userId: booking.userId,
-        rating,
-        body: randomReviewText(rating)
-      })
-      .onConflictDoUpdate({
-        target: [reviews.restaurantId, reviews.userId],
-        set: { rating, body: randomReviewText(rating) }
-      });
-    touchedRestaurants.add(booking.restaurantId);
-  }
-
-  for (const restaurantId of touchedRestaurants) {
-    await recalculateRestaurantRating(restaurantId);
-  }
-
-  process.stdout.write(`Seeded ${restaurantRows.length} test restaurants\n`);
-  TestRestaurants.forEach((item) => {
-    process.stdout.write(`- ${item.nameRu} (${item.cuisineRu}, ${item.districtRu})\n`);
-  });
-  if (fullEveningSummary.length > 0) {
-    process.stdout.write("Full evening (all tables, 18:00-21:00):\n");
-    fullEveningSummary.forEach((item) => {
-      process.stdout.write(`- ${item.nameRu}: ${item.date}\n`);
-    });
-  } else {
-    process.stdout.write("Full evening: none this seed run\n");
-  }
-  process.stdout.write(
-    `Mock data: users=${userRows.length}, bookings=${createdBookings.length}, reviews=${touchedRestaurants.size}\n`
-  );
-  process.stdout.write(
-    `Credentials:\n- user: demo.user@tablebook.local / ${Constants.SeedPassword}\n- owner: ${ownerEmail} / ${Constants.SeedPassword}\n`
-  );
-
-  await closeDb();
-  process.stdout.write("Seed complete\n");
-}
-
-type SeedDb = ReturnType<typeof getDb>;
-
-type FullEveningSeedInput = {
-  restaurants: Array<{ id: string; tables: unknown }>;
-  bookerUsers: Array<{ id: string; email: string }>;
-  usedConfirmedSlots: Set<string>;
-  createdBookings: Array<{ userId: string; restaurantId: string; date: string; status: string }>;
-  restaurantNames: Map<string, string>;
-};
-
-async function seedFullEvenings(
-  db: SeedDb,
-  input: FullEveningSeedInput
-): Promise<Array<{ nameRu: string; date: string }>> {
-  const summary: Array<{ nameRu: string; date: string }> = [];
-  if (input.bookerUsers.length === 0) {
-    return summary;
-  }
-
-  let bookerIndex = 0;
-
-  for (const restaurant of input.restaurants) {
-    if (Math.random() >= Constants.FullEveningProbability) {
-      continue;
-    }
-
-    const tables = normalizeTables(restaurant.tables);
-    if (tables.length === 0) {
-      continue;
-    }
-
-    const fullDate = randomDateWithinDays(
-      Constants.FullEveningDayMinOffset,
-      Constants.FullEveningDayMaxOffset
-    );
-    const nameRu = input.restaurantNames.get(restaurant.id) ?? restaurant.id;
-
-    for (const table of tables) {
-      for (const bookingTime of BookingTimeOptions) {
-        const slotKey = `${restaurant.id}:${table.id}:${fullDate}:${bookingTime}`;
-        if (input.usedConfirmedSlots.has(slotKey)) {
-          continue;
-        }
-
-        const booker = input.bookerUsers[bookerIndex % input.bookerUsers.length]!;
-        bookerIndex += 1;
-
-        await db.insert(bookings).values({
-          restaurantId: restaurant.id,
-          userId: booker.id,
-          tableId: table.id,
-          date: fullDate,
-          time: bookingTime,
-          guests: table.capacity,
-          source: "direct",
-          status: "confirmed",
-          revenueCents: randomInt(3000, 12000)
-        });
-
-        input.usedConfirmedSlots.add(slotKey);
-        input.createdBookings.push({
-          userId: booker.id,
-          restaurantId: restaurant.id,
-          date: fullDate,
-          status: "confirmed"
-        });
-      }
-    }
-
-    summary.push({ nameRu, date: fullDate });
-  }
-
-  return summary;
-}
-
-function normalizeTables(raw: unknown): Array<{ id: string; capacity: number }> {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item) => {
-      if (!item || typeof item !== "object") return null;
-      const record = item as Record<string, unknown>;
-      const capacity = Number(record.capacity ?? 2);
-      const id = String(record.id ?? "");
-      if (!id || !Number.isFinite(capacity) || capacity <= 0) return null;
-      return { id, capacity };
-    })
-    .filter((item): item is { id: string; capacity: number } => item !== null);
-}
-
-function pickRandom<T>(items: T[]): T | null {
-  if (items.length === 0) return null;
-  return items[randomInt(0, items.length - 1)] ?? null;
-}
-
-function randomInt(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-function randomDateWithinDays(minOffset: number, maxOffset: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + randomInt(minOffset, maxOffset));
-  return date.toISOString().slice(0, 10);
-}
-
-function shuffle<T>(items: T[]): T[] {
-  const clone = [...items];
-  for (let index = clone.length - 1; index > 0; index -= 1) {
-    const swapIndex = randomInt(0, index);
-    [clone[index], clone[swapIndex]] = [clone[swapIndex]!, clone[index]!];
-  }
-  return clone;
-}
-
-function randomReviewText(rating: number): string {
-  if (rating >= 5) return "Отличный сервис и очень вкусно.";
-  if (rating === 4) return "В целом хорошо, вернусь еще.";
-  return "Нормально, но есть куда улучшать.";
-}
-
-async function seedSubscriptions(db: ReturnType<typeof getDb>, restaurantIds: string[]) {
-  const [trialPlan] = await db
-    .select()
-    .from(subscriptionPlans)
-    .where(eq(subscriptionPlans.name, "trial"))
-    .limit(1);
-
-  if (!trialPlan || restaurantIds.length === 0) {
+  if (result === null) {
+    console.log("Demo bistro already exists. The database was left unchanged.");
     return;
   }
-
-  await db
-    .delete(restaurantSubscriptions)
-    .where(inArray(restaurantSubscriptions.restaurantId, restaurantIds));
-
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 30);
-
-  await db.insert(restaurantSubscriptions).values(
-    restaurantIds.map((restaurantId) => ({
-      restaurantId,
-      planId: trialPlan.id,
-      status: "trial" as const,
-      expiresAt
-    }))
-  );
-
-  await ensureDemoBistroTrial(db, trialPlan.id, expiresAt);
+  console.log(`Seeded ${TestRestaurants.length} restaurants. Bistro full at 18:00, 19:00, 20:00, 21:00 on ${result} (Europe/Moscow).`);
 }
 
-async function ensureDemoBistroTrial(
-  db: ReturnType<typeof getDb>,
-  trialPlanId: string,
-  expiresAt: Date
-) {
-  const rows = await db
-    .select({ id: restaurantSubscriptions.id })
-    .from(restaurantSubscriptions)
-    .where(eq(restaurantSubscriptions.restaurantId, Constants.DemoBistroRestaurantId))
-    .orderBy(desc(restaurantSubscriptions.createdAt))
-    .limit(1);
-
-  const payload = {
-    planId: trialPlanId,
-    status: "trial" as const,
-    startedAt: new Date(),
-    expiresAt,
-    bookingsThisMonth: 0
-  };
-
-  if (rows[0]) {
-    await db
-      .update(restaurantSubscriptions)
-      .set(payload)
-      .where(eq(restaurantSubscriptions.id, rows[0].id));
-    return;
-  }
-
-  await db.insert(restaurantSubscriptions).values({
-    restaurantId: Constants.DemoBistroRestaurantId,
-    ...payload
-  });
-}
-
-run().catch(async (error) => {
-  process.stderr.write(`${String(error)}\n`);
-  await closeDb();
-  process.exit(1);
-});
+seed().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+}).finally(closeDb);

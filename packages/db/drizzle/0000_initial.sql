@@ -2,7 +2,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 --> statement-breakpoint
 CREATE TYPE "public"."user_role" AS ENUM('user', 'restaurant_owner', 'admin');
 --> statement-breakpoint
-CREATE TYPE "public"."booking_status" AS ENUM('confirmed', 'cancelled', 'completed');
+CREATE TYPE "public"."booking_status" AS ENUM('confirmed', 'cancelled', 'completed', 'pending', 'rejected');
 --> statement-breakpoint
 CREATE TYPE "public"."restaurant_status" AS ENUM('draft', 'pending', 'active', 'suspended');
 --> statement-breakpoint

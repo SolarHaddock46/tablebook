@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { getDb, mapAuthUser, users } from "@tablebook/db";
 import type { UserRow } from "@tablebook/db";
 import { sendVerificationEmail } from "@/lib/email";
@@ -47,8 +47,8 @@ export async function verifyEmailToken(token: string) {
   const [updated] = await db
     .update(users)
     .set({ emailVerified: true })
-    .where(eq(users.id, row.id))
+    .where(and(eq(users.id, row.id), eq(users.emailVerificationToken, token), gt(users.emailVerificationExpires, now)))
     .returning();
 
-  return mapAuthUser(updated);
+  return updated ? mapAuthUser(updated) : null;
 }

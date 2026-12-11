@@ -13,7 +13,7 @@
     "@expo/metro-runtime": "~5.0.4",
     "@react-native-community/datetimepicker": "8.4.1",
     "@tablebook/api-client": "workspace:*",
-    "@tablebook/shared": "workspace:*",
+    "@tablebook/shared": "link:../../packages/shared",
     "expo": "~53.0.9",
     "expo-constants": "~17.1.6",
     "expo-image": "^2.4.1",

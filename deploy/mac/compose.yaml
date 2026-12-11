@@ -1,0 +1,105 @@
+name: tablebook-mac
+
+x-server: &server
+  image: "${TABLEBOOK_API_IMAGE:-tablebook-mac-api}"
+  build:
+    context: ../..
+    dockerfile: deploy/mac/Dockerfile
+
+x-db-url: &db-url "postgresql://tablebook:${TABLEBOOK_DB_PASSWORD:?run ./tablebook init}@postgres:5432/tablebook"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tablebook
+      POSTGRES_USER: tablebook
+      POSTGRES_PASSWORD: "${TABLEBOOK_DB_PASSWORD:?run ./tablebook init}"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tablebook", "-d", "tablebook"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    ports:
+      - "127.0.0.1:${TABLEBOOK_MAIL_PORT:-8025}:8025"
+    volumes:
+      - mail:/data
+
+  migrate:
+    <<: *server
+    command: ["pnpm", "--filter", "@tablebook/db", "migrate"]
+    environment:
+      DATABASE_URL: *db-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *server
+    init: true
+    ports:
+      - "${TABLEBOOK_API_BIND:-0.0.0.0}:${TABLEBOOK_API_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: *db-url
+      AUTH_SECRET: "${TABLEBOOK_AUTH_SECRET:?run ./tablebook init}"
+      CRON_SECRET: "${TABLEBOOK_CRON_SECRET:?run ./tablebook init}"
+      SMTP_LOCAL_MAILPIT: "true"
+      TABLEBOOK_PREMIUM_DEMO: "${TABLEBOOK_PREMIUM_DEMO:-false}"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      IOS_AUTH_LINK_BASE_URL: &lan-url "http://${TABLEBOOK_LAN_HOST:?run ./tablebook init}:${TABLEBOOK_API_PORT:-3000}"
+      API_PUBLIC_URL: *lan-url
+      APP_URL: *lan-url
+    volumes:
+      - uploads:/srv/tablebook/apps/api/public/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v2/me', {signal: AbortSignal.timeout(4500)}).then(r => {if (r.status !== 401) process.exitCode = 1}).catch(() => {process.exitCode = 1})"]
+      interval: 5s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  reminder-worker:
+    <<: *server
+    init: true
+    command:
+      - node
+      - -e
+      - |
+        const run = async () => {
+          try {
+            const response = await fetch("http://api:3000/api/v1/cron/review-reminders", {
+              method: "POST",
+              headers: { authorization: "Bearer " + process.env.CRON_SECRET },
+              signal: AbortSignal.timeout(240000)
+            });
+            if (!response.ok) console.error("Reminder worker HTTP status", response.status);
+          } catch {
+            console.error("Reminder worker could not reach the API");
+          } finally {
+            setTimeout(run, 60000);
+          }
+        };
+        run();
+    environment:
+      CRON_SECRET: "${TABLEBOOK_CRON_SECRET:?run ./tablebook init}"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  mail:
+  uploads:

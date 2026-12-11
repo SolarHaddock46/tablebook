@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
-import { getDb, mapAuthUser, users } from "@tablebook/db";
+import { and, eq, gt } from "drizzle-orm";
+import { getDb, mapAuthUser, mobileSessions, users } from "@tablebook/db";
 import { ResetPasswordSchema } from "@tablebook/shared";
 import { jsonError } from "@/lib/auth-helpers";
 
@@ -24,15 +24,19 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await bcrypt.hash(parsed.data.password, 10);
-    const [updated] = await db
-      .update(users)
-      .set({
-        passwordHash,
-        passwordResetToken: null,
-        passwordResetExpires: null
-      })
-      .where(eq(users.id, row.id))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const [changed] = await tx.update(users)
+        .set({ passwordHash, passwordResetToken: null, passwordResetExpires: null })
+        .where(and(
+          eq(users.id, row.id),
+          eq(users.passwordResetToken, parsed.data.token),
+          gt(users.passwordResetExpires, new Date())
+        ))
+        .returning();
+      if (changed) await tx.delete(mobileSessions).where(eq(mobileSessions.userId, changed.id));
+      return changed;
+    });
+    if (!updated) return Response.json({ error: "Invalid or expired reset token" }, { status: 400 });
 
     return Response.json({ ok: true, user: mapAuthUser(updated) });
   } catch (error) {

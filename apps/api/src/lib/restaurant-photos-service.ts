@@ -99,7 +99,7 @@ export async function reorderRestaurantPhotos(restaurantId: string, photoIds: st
   const db = getDb();
   const existing = await listRestaurantPhotos(restaurantId);
   const existingIds = new Set(existing.map((photo) => photo.id));
-  if (photoIds.length !== existing.length || photoIds.some((id) => !existingIds.has(id))) {
+  if (photoIds.length !== existing.length || new Set(photoIds).size !== photoIds.length || photoIds.some((id) => !existingIds.has(id))) {
     throw new PhotoError("Invalid photo order", 400);
   }
 

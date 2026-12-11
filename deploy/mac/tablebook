@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+env_file="$project_dir/.env"
+project_name="tablebook-mac"
+demo=false
+if [[ "${1:-}" == demo ]]; then
+  shift
+  demo=true
+  project_name="tablebook-demo${TABLEBOOK_DEMO_SUFFIX:+-${TABLEBOOK_DEMO_SUFFIX}}"
+  env_file="$project_dir/.env.demo"
+  export TABLEBOOK_PREMIUM_DEMO=true TABLEBOOK_API_IMAGE=tablebook-demo-api
+fi
+
+initialize() {
+  if [[ -f "$env_file" ]]; then
+    return
+  fi
+
+  local mac_name db_password auth_secret cron_secret
+  mac_name="$(scutil --get LocalHostName 2>/dev/null || true)"
+  if [[ ! "$mac_name" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
+    printf '%s\n' 'Не удалось определить имя Mac. Задайте локальное имя в настройках «Общий доступ».' >&2
+    return 1
+  fi
+
+  db_password="$(openssl rand -hex 24)"
+  auth_secret="$(openssl rand -hex 32)"
+  cron_secret="$(openssl rand -hex 32)"
+  (
+    umask 077
+    set -o noclobber
+    cat > "$env_file" <<CONFIG
+TABLEBOOK_LAN_HOST=$mac_name.local
+TABLEBOOK_API_BIND=0.0.0.0
+TABLEBOOK_API_PORT=3000
+TABLEBOOK_MAIL_PORT=8025
+TABLEBOOK_DB_PASSWORD=$db_password
+TABLEBOOK_AUTH_SECRET=$auth_secret
+TABLEBOOK_CRON_SECRET=$cron_secret
+CONFIG
+  )
+}
+
+compose() {
+  if [[ ! -f "$env_file" ]]; then
+    printf '%s\n' 'Сначала выполните ./tablebook up или ./tablebook init.' >&2
+    return 1
+  fi
+  docker compose --project-name "$project_name" --env-file "$env_file" -f "$project_dir/compose.yaml" "$@"
+}
+
+setting() {
+  local key="$1" fallback="${2:-}" value
+  value="${!key:-}"
+  if [[ -z "$value" ]]; then
+    value="$(sed -n "s/^$key=//p" "$env_file" | tail -n 1)"
+  fi
+  printf '%s\n' "${value:-$fallback}"
+}
+
+addresses() {
+  local host port mail_port
+  host="$(setting TABLEBOOK_LAN_HOST)"
+  port="$(setting TABLEBOOK_API_PORT 3000)"
+  mail_port="$(setting TABLEBOOK_MAIL_PORT 8025)"
+  printf 'API для iPhone: http://%s:%s\nAPI на Mac: http://localhost:%s\nMailpit: http://localhost:%s\n' \
+    "$host" "$port" "$port" "$mail_port"
+}
+
+usage() {
+  printf '%s\n' 'Использование: ./tablebook [demo] {up|down|restart|status|logs [сервис...]|init|ios-config|config}'
+}
+
+start() {
+  initialize
+  if [[ "$demo" == true ]]; then
+    compose build migrate
+    compose up --wait postgres
+    compose run --rm --no-deps migrate
+    compose run --rm --no-deps migrate pnpm --filter @tablebook/db seed
+    compose up --no-build --wait --wait-timeout 150 "$@"
+  else
+    compose up --build --wait --wait-timeout 150 "$@"
+  fi
+  addresses
+}
+
+case "${1:-help}" in
+  up) start ;;
+  down) compose down ;;
+  restart) start --force-recreate ;;
+  status) compose ps --all ;;
+  logs)
+    shift
+    compose logs --tail 100 --follow "$@"
+    ;;
+  init)
+    initialize
+    printf 'Конфигурация: %s\n' "$env_file"
+    ;;
+  ios-config)
+    initialize
+    printf 'API_HOST = %s\nAPI_PORT = %s\n' \
+      "$(setting TABLEBOOK_LAN_HOST)" "$(setting TABLEBOOK_API_PORT 3000)"
+    ;;
+  config) compose config --quiet ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

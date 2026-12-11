@@ -1,0 +1,5 @@
+API_HOST = localhost
+API_PORT = 3000
+
+// An ad-hoc app signature binds the bundle identifier for simulator Keychain access.
+CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -

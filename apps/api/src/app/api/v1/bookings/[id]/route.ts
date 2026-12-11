@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { bookings, getDb, mapBooking, mapRestaurant, restaurants } from "@tablebook/db";
-import { canCancelBooking } from "@tablebook/shared";
+import { cancellationFor } from "@/lib/booking-slots";
 import { jsonError, requireAuth } from "@/lib/auth-helpers";
 
 type Props = {
@@ -17,7 +17,7 @@ export async function GET(request: Request, { params }: Props) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
 
-    if (row.userId && row.userId !== authUser.id) {
+    if (row.userId !== authUser.id) {
       const [restaurant] = await db
         .select({ ownerId: restaurants.ownerId })
         .from(restaurants)
@@ -35,7 +35,7 @@ export async function GET(request: Request, { params }: Props) {
       .limit(1);
 
     const booking = mapBooking(row);
-    const cancellation = canCancelBooking(booking);
+    const cancellation = cancellationFor(row.status, row.startsAt);
 
     return Response.json({
       ...booking,

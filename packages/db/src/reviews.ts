@@ -2,8 +2,9 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import { restaurants, reviews } from "./schema/index";
 
-export async function recalculateRestaurantRating(restaurantId: string) {
-  const db = getDb();
+type ReviewDatabase = Pick<ReturnType<typeof getDb>, "select" | "update">;
+
+export async function recalculateRestaurantRating(restaurantId: string, db: ReviewDatabase = getDb()) {
   const [stats] = await db
     .select({
       avgRating: sql<string>`coalesce(avg(${reviews.rating})::numeric(2,1), 4.0)`,

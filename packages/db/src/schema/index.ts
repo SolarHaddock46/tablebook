@@ -8,6 +8,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   time,
   timestamp,
@@ -74,6 +75,8 @@ export const restaurants = pgTable("restaurants", {
   reviewCount: integer("review_count").notNull().default(0),
   distanceKm: numeric("distance_km", { precision: 4, scale: 2 }).notNull(),
   hasAvailability: boolean("has_availability").notNull().default(false),
+  premiumDemo: boolean("premium_demo").notNull().default(false),
+  timeZone: text("time_zone").notNull().default("Europe/Moscow"),
   tables: jsonb("tables").notNull().default([]),
   lat: numeric("lat", { precision: 8, scale: 6 }).notNull(),
   lng: numeric("lng", { precision: 8, scale: 6 }).notNull(),
@@ -93,6 +96,7 @@ export const bookings = pgTable(
     tableId: text("table_id").notNull(),
     date: date("date").notNull(),
     time: time("time").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull().$defaultFn(() => new Date()),
     guests: integer("guests").notNull(),
     source: text("source").notNull(),
     status: bookingStatusEnum("status").notNull().default("pending"),
@@ -101,6 +105,7 @@ export const bookings = pgTable(
     isManual: boolean("is_manual").notNull().default(false),
     manualNote: text("manual_note"),
     rejectionReason: text("rejection_reason"),
+    revenueReported: boolean("revenue_reported").notNull().default(false),
     revenueCents: integer("revenue_cents").notNull().default(0),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     reviewReminderSent: boolean("review_reminder_sent").notNull().default(false),
@@ -111,9 +116,29 @@ export const bookings = pgTable(
     uniqueIndex("idx_bookings_slot")
       .on(table.restaurantId, table.tableId, table.date, table.time)
       .where(sql`${table.status} = 'confirmed'`),
+    uniqueIndex("bookings_confirmed_instant").on(table.restaurantId, table.tableId, table.startsAt)
+      .where(sql`${table.status} = 'confirmed'`),
+    index("bookings_guest_start").on(table.userId, table.startsAt),
     index("idx_bookings_restaurant_status").on(table.restaurantId, table.status)
   ]
 );
+
+
+export const restaurantTables = pgTable("restaurant_tables", {
+  restaurantId: uuid("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  id: text("id").notNull(),
+  zoneRu: text("zone_ru").notNull(),
+  zoneEn: text("zone_en").notNull(),
+  capacity: integer("capacity").notNull(),
+  active: boolean("active").notNull().default(true)
+}, (table) => [primaryKey({ columns: [table.restaurantId, table.id] })]);
+
+export const bookingCommands = pgTable("booking_commands", {
+  actorId: uuid("actor_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  fingerprint: text("fingerprint").notNull(),
+  result: jsonb("result")
+}, (table) => [primaryKey({ columns: [table.actorId, table.key] })]);
 
 export const restaurantPhotos = pgTable(
   "restaurant_photos",
@@ -205,6 +230,17 @@ export const subscriptionPayments = pgTable("subscription_payments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 });
 
+export const reviewReminderJobs = pgTable("review_reminder_jobs", {
+  bookingId: uuid("booking_id").primaryKey().references(() => bookings.id, { onDelete: "cascade" }),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  result: text("result")
+}, (table) => [
+  index("review_reminder_jobs_ready").on(table.nextAttemptAt).where(sql`${table.result} IS NULL`)
+]);
+
 export const restaurantBlacklist = pgTable("restaurant_blacklist", {
   id: uuid("id").primaryKey().defaultRandom(),
   restaurantId: uuid("restaurant_id")
@@ -246,3 +282,16 @@ export type RestaurantSubscriptionRow = typeof restaurantSubscriptions.$inferSel
 export type SubscriptionPaymentRow = typeof subscriptionPayments.$inferSelect;
 export type RestaurantBlacklistRow = typeof restaurantBlacklist.$inferSelect;
 export type SubscriptionAnalyticsRow = typeof subscriptionAnalytics.$inferSelect;
+
+export const mobileSessions = pgTable("mobile_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  refreshHash: text("refresh_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull()
+}, (table) => [index("mobile_sessions_user_idx").on(table.userId)]);
+
+export const authRateLimits = pgTable("auth_rate_limits", {
+  key: text("key").primaryKey(),
+  attempts: integer("attempts").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull()
+});

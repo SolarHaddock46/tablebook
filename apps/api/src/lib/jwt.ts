@@ -32,7 +32,8 @@ export async function signAccessToken(user: AuthUser) {
 export async function verifyAccessToken(token: string): Promise<AuthUser | null> {
   try {
     const { payload } = await jwtVerify(token, getSecret());
-    if (!payload.sub) {
+    if (!payload.sub || payload.aud !== undefined || typeof payload.email !== "string" ||
+        !["user", "restaurant_owner", "admin"].includes(String(payload.role))) {
       return null;
     }
     return {

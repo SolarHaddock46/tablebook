@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, or, type SQL } from "drizzle-orm";
 import { bookings, getDb, mapBooking } from "@tablebook/db";
 import { jsonError, requireAuth } from "@/lib/auth-helpers";
 
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     const today = new Date().toISOString().slice(0, 10);
 
     const db = getDb();
-    const filters = [eq(bookings.userId, authUser.id)];
+    const filters: (SQL | undefined)[] = [eq(bookings.userId, authUser.id)];
     if (status) {
       filters.push(eq(bookings.status, status as "pending" | "confirmed" | "rejected" | "cancelled" | "completed"));
     }

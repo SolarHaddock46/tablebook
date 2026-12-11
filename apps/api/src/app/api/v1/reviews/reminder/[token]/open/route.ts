@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
-import { bookings, getDb, restaurants, users } from "@tablebook/db";
-import { getBrandName } from "@tablebook/shared";
-import { buildReviewReminderRedirectHtml } from "@/lib/review-reminder-links";
+import { bookings, getDb } from "@tablebook/db";
+import { getReviewReminderOpenUrl } from "@/lib/review-reminder-links";
 import { verifyReviewReminderToken } from "@/lib/review-reminder-token";
 
 type Props = {
@@ -10,8 +9,7 @@ type Props = {
 
 export async function GET(request: Request, { params }: Props) {
   try {
-    const { token: rawToken } = await params;
-    const token = decodeURIComponent(rawToken);
+    const { token } = await params;
     const payload = await verifyReviewReminderToken(token);
     if (!payload) {
       return new Response("Invalid or expired link", { status: 400 });
@@ -31,33 +29,15 @@ export async function GET(request: Request, { params }: Props) {
       return new Response("Invalid or expired link", { status: 400 });
     }
 
-    const [restaurantRow] = await db
-      .select({ nameRu: restaurants.nameRu, nameEn: restaurants.nameEn })
-      .from(restaurants)
-      .where(eq(restaurants.id, row.restaurantId))
-      .limit(1);
-
-    const [userRow] = await db
-      .select({ locale: users.locale })
-      .from(users)
-      .where(eq(users.id, row.userId))
-      .limit(1);
-
-    const locale = (userRow?.locale === "en" ? "en" : "ru") as "ru" | "en";
-    const restaurantName =
-      locale === "ru"
-        ? (restaurantRow?.nameRu ?? getBrandName("ru"))
-        : (restaurantRow?.nameEn ?? getBrandName("en"));
-
-    const html = buildReviewReminderRedirectHtml({ token, restaurantName, locale });
-    return new Response(html, {
-      status: 200,
-      headers: { "Content-Type": "text/html; charset=utf-8" }
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: getReviewReminderOpenUrl(token, request),
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store"
+      }
     });
-  } catch (error) {
-    if (error instanceof Error) {
-      return new Response(error.message, { status: 500 });
-    }
+  } catch {
     return new Response("Internal server error", { status: 500 });
   }
 }

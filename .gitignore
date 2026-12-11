@@ -7,5 +7,14 @@ dist
 *.log
 .expo
 apps/api/.next
-apps/mobile/dist
 apps/api/public/uploads
+apps/ios/Config/Local.xcconfig
+apps/ios/Modules/.build/
+xcuserdata/
+
+# Local database and photo backups
+/deploy/mac/backups/
+
+/deploy/mac/.env.demo
+
+.DS_Store
